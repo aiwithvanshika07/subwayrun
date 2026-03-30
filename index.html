@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>AI Subway Pro Runner</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body { margin:0; overflow:hidden; font-family:Arial; background:black; color:white; }
+canvas { display:block; }
+
+#ui {
+ position:absolute;
+ top:10px;
+ left:10px;
+ font-size:20px;
+}
+
+#startScreen, #gameOver {
+ position:absolute;
+ width:100%;
+ height:100%;
+ background:rgba(0,0,0,0.9);
+ display:flex;
+ justify-content:center;
+ align-items:center;
+ flex-direction:column;
+}
+
+button {
+ padding:10px 20px;
+ margin:10px;
+ font-size:18px;
+ border:none;
+ border-radius:10px;
+ background:cyan;
+}
+
+#controls {
+ position:absolute;
+ bottom:10px;
+ width:100%;
+ text-align:center;
+}
+</style>
+</head>
+
+<body>
+
+<div id="startScreen">
+  <h1>AI Subway Runner 🚀</h1>
+  <button onclick="startGame()">Start Game</button>
+</div>
+
+<div id="gameOver" style="display:none;">
+  <h1 id="finalScore"></h1>
+  <button onclick="location.reload()">Restart</button>
+</div>
+
+<div id="ui">Score: 0</div>
+
+<canvas id="game"></canvas>
+
+<div id="controls">
+<button onclick="left()">⬅️</button>
+<button onclick="jump()">⬆️</button>
+<button onclick="down()">⬇️</button>
+<button onclick="right()">➡️</button>
+</div>
+
+<script>
+let canvas=document.getElementById("game");
+let ctx=canvas.getContext("2d");
+canvas.width=innerWidth;
+canvas.height=innerHeight;
+
+let lanes=[canvas.width/4,canvas.width/2,canvas.width*3/4];
+let lane=1;
+
+let player={
+ x:lanes[lane],
+ y:canvas.height-150,
+ w:50,h:50,
+ vy:0,
+ jumping:false,
+ color:"cyan"
+};
+
+let obstacles=[],coins=[],powerups=[];
+let score=0;
+let speed=6;
+let magnet=false;
+
+let bgY=0;
+
+// sounds
+let jumpS=new Audio("https://www.soundjay.com/button/beep-07.wav");
+let coinS=new Audio("https://www.soundjay.com/button/beep-10.wav");
+
+function startGame(){
+ document.getElementById("startScreen").style.display="none";
+ update();
+}
+
+function spawnObstacle(){
+ let l=Math.floor(Math.random()*3);
+ obstacles.push({x:lanes[l],y:-50,l:l,type:Math.random()>0.5?"train":"block"});
+}
+
+function spawnCoin(){
+ let l=Math.floor(Math.random()*3);
+ coins.push({x:lanes[l],y:-50,l:l});
+}
+
+function spawnPower(){
+ let l=Math.floor(Math.random()*3);
+ powerups.push({x:lanes[l],y:-50,l:l});
+}
+
+setInterval(spawnObstacle,1500);
+setInterval(spawnCoin,800);
+setInterval(spawnPower,5000);
+
+function update(){
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+
+ // background animation
+ bgY+=speed;
+ ctx.fillStyle="#111";
+ ctx.fillRect(0,0,canvas.width,canvas.height);
+ for(let i=0;i<20;i++){
+  ctx.fillStyle="rgba(0,255,255,0.2)";
+  ctx.fillRect(i*100,(bgY+i*50)%canvas.height,5,50);
+ }
+
+ // player
+ player.vy+=0.6;
+ player.y+=player.vy;
+ if(player.y>canvas.height-150){
+  player.y=canvas.height-150;
+  player.vy=0;
+  player.jumping=false;
+ }
+ player.x=lanes[lane];
+
+ ctx.fillStyle=player.color;
+ ctx.fillRect(player.x-25,player.y,player.w,player.h);
+
+ // obstacles
+ for(let o of obstacles){
+  o.y+=speed;
+  ctx.fillStyle=o.type=="train"?"orange":"red";
+  ctx.fillRect(o.x-30,o.y,60,60);
+
+  if(Math.abs(o.x-player.x)<40 && Math.abs(o.y-player.y)<40){
+    gameOver();
+  }
+ }
+
+ // coins
+ for(let c of coins){
+  c.y+=speed;
+  if(magnet){
+    c.x+= (player.x-c.x)*0.1;
+  }
+
+  ctx.fillStyle="yellow";
+  ctx.beginPath();
+  ctx.arc(c.x,c.y,10,0,Math.PI*2);
+  ctx.fill();
+
+  if(Math.abs(c.x-player.x)<30 && Math.abs(c.y-player.y)<30){
+    score+=100;
+    coinS.play();
+    c.y=canvas.height+100;
+  }
+ }
+
+ // powerups
+ for(let p of powerups){
+  p.y+=speed;
+  ctx.fillStyle="lime";
+  ctx.fillRect(p.x-15,p.y,30,30);
+
+  if(Math.abs(p.x-player.x)<30 && Math.abs(p.y-player.y)<30){
+    magnet=true;
+    speed=10;
+    player.color="magenta";
+    setTimeout(()=>{
+      magnet=false;
+      speed=6;
+      player.color="cyan";
+    },5000);
+    p.y=canvas.height+100;
+  }
+ }
+
+ score++;
+ document.getElementById("ui").innerText="Score: "+score;
+
+ requestAnimationFrame(update);
+}
+
+// controls
+function left(){ if(lane>0) lane--; }
+function right(){ if(lane<2) lane++; }
+function jump(){
+ if(!player.jumping){
+  player.vy=-12;
+  player.jumping=true;
+  jumpS.play();
+ }
+}
+function down(){
+ player.h=25;
+ setTimeout(()=>player.h=50,500);
+}
+
+// keyboard
+document.addEventListener("keydown",e=>{
+ if(e.key=="ArrowLeft") left();
+ if(e.key=="ArrowRight") right();
+ if(e.key=="ArrowUp") jump();
+ if(e.key=="ArrowDown") down();
+});
+
+function gameOver(){
+ document.getElementById("gameOver").style.display="flex";
+ document.getElementById("finalScore").innerText="Game Over! Score: "+score;
+}
+</script>
+
+</body>
+</html>
